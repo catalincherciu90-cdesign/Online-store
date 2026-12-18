@@ -2366,18 +2366,31 @@
         box.innerHTML = `<div class="a-empty">Nicio recenzie încă. Apasă „+ Recenzie nouă" ca să adaugi prima.</div>`;
         return;
       }
-      box.innerHTML = `<table class="a-table"><thead><tr><th>Autor</th><th>Stele</th><th>Text</th><th>Sursă</th><th>Ordine</th><th>Stare</th><th></th></tr></thead><tbody>` +
-        reviewsData.map((r, i) => `<tr>
+      // Recenziile în așteptare (trimise de clienți, neaprobate) apar primele.
+      const isPending = r => !r.active && (r.source === 'Site');
+      reviewsData.sort((a, b) => (isPending(a) ? 0 : 1) - (isPending(b) ? 0 : 1));
+      const pendingCount = reviewsData.filter(isPending).length;
+      const pendingNote = pendingCount ? `<div style="margin-bottom:12px;padding:9px 14px;background:#fdf6e9;border:1px solid #ecd9a8;border-radius:8px;font-size:.9rem"><b>${pendingCount}</b> recenzie(i) în așteptare — verifică și apasă „Aprobă" ca să apară pe site.</div>` : '';
+      box.innerHTML = pendingNote + `<table class="a-table"><thead><tr><th>Autor</th><th>Stele</th><th>Text</th><th>Sursă</th><th>Ordine</th><th>Stare</th><th></th></tr></thead><tbody>` +
+        reviewsData.map((r, i) => `<tr${isPending(r) ? ' style="background:#fffaf0"' : ''}>
           <td>${esc(r.author)}</td>
           <td style="color:#f5a623;white-space:nowrap">${stars(r.rating)}</td>
           <td class="muted-sm" style="max-width:320px">${esc((r.text || '').slice(0, 90))}${(r.text || '').length > 90 ? '…' : ''}</td>
           <td>${esc(r.source || '')}</td>
           <td>${r.sort || 0}</td>
-          <td>${r.active ? '<span style="color:#1a8f4c;font-weight:600">activă</span>' : '<span class="muted-sm">ascunsă</span>'}</td>
+          <td>${r.active ? '<span style="color:#1a8f4c;font-weight:600">activă</span>' : (isPending(r) ? '<span style="color:#b8860b;font-weight:600">⏳ în așteptare</span>' : '<span class="muted-sm">ascunsă</span>')}</td>
           <td style="white-space:nowrap;text-align:right">
+            ${r.active ? '' : `<button class="a-btn-sm" style="background:#1a8f4c;color:#fff;border-color:#1a8f4c" onclick="approveReview(${i})">Aprobă</button>`}
             <button class="a-btn-sm" onclick="openReview(${i})">Editează</button>
             <button class="a-btn-sm danger" onclick="delReview(${r.id})">Șterge</button>
           </td></tr>`).join('') + `</tbody></table>`;
+    }
+    async function approveReview(i) {
+      const r = reviewsData[i]; if (!r) return;
+      try {
+        await api('/reviews', { method: 'POST', body: JSON.stringify({ id: r.id, author: r.author, source: r.source || 'Site', rating: r.rating, sort: r.sort || 0, text: r.text, active: true }) });
+        loadReviews();
+      } catch (e) { alert('Nu am putut aproba recenzia.'); }
     }
     function openReview(i) {
       const f = document.getElementById('review-form');

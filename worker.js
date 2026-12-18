@@ -701,6 +701,45 @@ async function reviewDelete(request, env, id) {
   await env.DB.prepare('DELETE FROM reviews WHERE id=?').bind(id).run();
   return json({ ok: true });
 }
+// Recenzie trimisă public de un client → salvată ca „în așteptare" (active=0, source='Site').
+// NU apare pe site până nu o aprobă adminul (toggle active din panou).
+async function reviewSubmit(request, env) {
+  if (!rateOk(request, 'review', 4, 60000)) return json({ ok: false, error: RL_MSG }, 429);
+  if (!env.DB) return json({ ok: false, error: 'Momentan nu putem prelua recenzii.' }, 500);
+  const v = await request.json().catch(() => ({}));
+  if (honeypotHit(v.company_url)) return json({ ok: true }); // silent drop pentru boți
+  const author = clip((v.author || '').trim(), 80);
+  const text = clip((v.text || '').trim(), 1000);
+  const rating = Math.max(1, Math.min(5, Number(v.rating) || 5));
+  if (!author || text.length < 5) return json({ ok: false, error: 'Completează numele și o recenzie de minim 5 caractere.' }, 400);
+  try {
+    await env.DB.prepare("INSERT INTO reviews (author,rating,text,source,sort,active) VALUES (?,?,?,?,0,0)")
+      .bind(author, rating, text, 'Site').run();
+  } catch (e) { return json({ ok: false, error: 'Nu am putut salva recenzia. Reîncearcă.' }, 500); }
+  // Notificare admin: recenzie nouă de moderat (best-effort)
+  const adminTo = env.ORDER_TO_EMAIL || env.QUOTE_TO_EMAIL;
+  if (env.RESEND_API_KEY && adminTo) {
+    try {
+      await sendEmail(env, { to: [adminTo], subject: `Recenzie nouă de aprobat — ${author} (${rating}★)`,
+        html: `<h2>Recenzie nouă pe site — în așteptare</h2><p><b>${esc(author)}</b> · ${rating}★</p><blockquote>${esc(text)}</blockquote><p>Intră în panoul admin → <b>Recenzii</b> ca să o aprobi (sau să o ștergi).</p>` });
+    } catch (e) { /* ignoră erorile de email */ }
+  }
+  return json({ ok: true });
+}
+// Agregat recenzii aprobate (pentru stelele din Google — AggregateRating).
+let RVAGG_CACHE = null, RVAGG_TS = 0;
+async function getReviewAgg(env) {
+  const now = Date.now();
+  if (RVAGG_CACHE && now - RVAGG_TS < 300000) return RVAGG_CACHE;
+  let out = { count: 0, avg: 0 };
+  if (env.DB) {
+    try {
+      const r = await env.DB.prepare('SELECT COUNT(*) AS n, AVG(rating) AS a FROM reviews WHERE active=1').first();
+      if (r && r.n) out = { count: r.n, avg: Math.round((r.a || 5) * 10) / 10 };
+    } catch (e) { /* fără DB */ }
+  }
+  RVAGG_CACHE = out; RVAGG_TS = now; return out;
+}
 
 // ── Setări site (logo + date de contact) ──
 // Chei expuse public prin GET /api/settings (allowlist — orice cheie nouă rămâne privată implicit)
@@ -1494,6 +1533,7 @@ async function api(request, env, url) {
   if (bimg && m === 'GET') return bannerImage(env, Number(bimg[1]), bimg[2] === 'image-mobile');
   const bn = p.match(/^\/api\/banners\/(\d+)$/);
   if (bn && m === 'DELETE') return bannerDelete(request, env, Number(bn[1]));
+  if (p === '/api/reviews/submit' && m === 'POST') return reviewSubmit(request, env);
   if (p === '/api/reviews' && m === 'GET') return reviewsList(request, env, url);
   if (p === '/api/reviews' && m === 'POST') return reviewUpsert(request, env);
   const rv = p.match(/^\/api\/reviews\/(\d+)$/);
@@ -1655,7 +1695,7 @@ async function getSeoData(env) {
   SEO_CACHE = out; SEO_TS = now;
   return out;
 }
-function buildSeoHead(s, url) {
+function buildSeoHead(s, url, agg) {
   const origin = url.origin;
   const name = s.brandName || 'ExpoTigla';
   const DEFAULT_AREAS = ['București', 'Ilfov', 'Giurgiu', 'Călărași', 'Prahova', 'Dâmbovița'];
@@ -1671,6 +1711,10 @@ function buildSeoHead(s, url) {
   if (areas.length) biz.areaServed = areas.map(a => ({ '@type': 'City', name: a }));
   if (s.company_cui) biz.vatID = s.company_cui;
   biz.priceRange = '$$';
+  // Stele în Google: doar din recenzii aprobate, doar pe pagina unde sunt și afișate (home).
+  if (agg && agg.count > 0) {
+    biz.aggregateRating = { '@type': 'AggregateRating', ratingValue: agg.avg, reviewCount: agg.count, bestRating: 5, worstRating: 1 };
+  }
   const website = {
     '@context': 'https://schema.org', '@type': 'WebSite', name, url: origin + '/',
     potentialAction: { '@type': 'SearchAction', target: origin + '/produse.html?q={search_term_string}', 'query-input': 'required name=search_term_string' },
@@ -1859,7 +1903,9 @@ export default {
     const t = await getTracking(env);
     // SEO (date structurate + Open Graph) pe paginile publice, nu pe admin.
     const isAdmin = url.pathname === '/admin' || url.pathname.startsWith('/admin');
-    const seoHead = isAdmin ? '' : buildSeoHead(await getSeoData(env), url);
+    const isHome = url.pathname === '/' || url.pathname === '/index.html';
+    const reviewAgg = (!isAdmin && isHome) ? await getReviewAgg(env) : null;
+    const seoHead = isAdmin ? '' : buildSeoHead(await getSeoData(env), url, reviewAgg);
     const head = buildHeadCode(t) + seoHead, body = buildBodyCode(t);
     // Completează datele de contact din setări DIRECT în HTML (server-side), ca Google să
     // vadă valorile reale — nu placeholder-ul vechi — chiar înainte să ruleze JS-ul.
