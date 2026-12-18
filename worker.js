@@ -162,7 +162,25 @@ async function upsertProduct(env, p) {
 }
 
 /* ── Handlere API ──────────────────────────────────────────────────────── */
+// ── Anti-spam: honeypot + rate-limit best-effort (în memoria isolate-ului) ──
+const RL_MAP = new Map();
+function clientIp(request) { return request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || ''; }
+// true = cerere PERMISĂ; false = a depășit limita în fereastra dată.
+function rateOk(request, bucket, max, windowMs) {
+  const now = Date.now();
+  const key = bucket + ':' + (clientIp(request) || '?');
+  let arr = (RL_MAP.get(key) || []).filter(t => now - t < windowMs);
+  if (arr.length >= max) { RL_MAP.set(key, arr); return false; }
+  arr.push(now); RL_MAP.set(key, arr);
+  if (RL_MAP.size > 5000) { for (const [k, v] of RL_MAP) { if (!v.length || now - v[v.length - 1] > windowMs) RL_MAP.delete(k); } }
+  return true;
+}
+// Câmp-capcană: dacă e completat, e aproape sigur un bot (oamenii nu-l văd).
+function honeypotHit(v) { return !!(v && String(v).trim()); }
+const RL_MSG = 'Prea multe cereri într-un timp scurt. Te rugăm încearcă din nou peste un minut.';
+
 async function login(request, env) {
+  if (!rateOk(request, 'admin-login', 8, 60000)) return json({ ok: false, error: RL_MSG }, 429);
   if (!env.JWT_SECRET) return json({ ok: false, error: 'Autentificare neconfigurată pe server (lipsește JWT_SECRET).' }, 500);
   const { user, password } = await request.json().catch(() => ({}));
   if (!user || !password) return json({ ok: false, error: 'Credențiale invalide.' }, 401);
@@ -294,9 +312,11 @@ async function chatTest(request, env) {
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const CUSTOMER_TOKEN_TTL = 30 * 24 * 3600; // 30 de zile
 async function accountRegister(request, env) {
+  if (!rateOk(request, 'register', 6, 60000)) return json({ ok: false, error: RL_MSG }, 429);
   if (!env.JWT_SECRET) return json({ ok: false, error: 'Autentificare neconfigurată pe server.' }, 500);
   if (!env.DB) return json({ ok: false, error: 'Baza de date nu este configurată.' }, 500);
   const v = await request.json().catch(() => ({}));
+  if (honeypotHit(v.company_url)) return json({ ok: false, error: 'Nu am putut crea contul.' }, 400);
   const email = clip((v.email || '').trim().toLowerCase(), 160);
   const name = clip((v.name || '').trim(), 120);
   const phone = clip((v.phone || '').trim(), 40);
@@ -340,6 +360,7 @@ async function accountRegister(request, env) {
   return json({ ok: true, token, name, email });
 }
 async function accountLogin(request, env) {
+  if (!rateOk(request, 'account-login', 8, 60000)) return json({ ok: false, error: RL_MSG }, 429);
   if (!env.JWT_SECRET) return json({ ok: false, error: 'Autentificare neconfigurată pe server.' }, 500);
   if (!env.DB) return json({ ok: false, error: 'Baza de date nu este configurată.' }, 500);
   const v = await request.json().catch(() => ({}));
@@ -1263,8 +1284,10 @@ function serverUnitPrice(p, opts) {
 }
 
 async function orderCreate(request, env) {
+  if (!rateOk(request, 'order', 10, 60000)) return json({ ok: false, error: RL_MSG }, 429);
   const body = await request.json().catch(() => null);
   if (!body) return json({ ok: false, error: 'Date invalide.' }, 400);
+  if (honeypotHit(body.company_url)) return json({ ok: false, error: 'Comanda nu a putut fi procesată. Reîncearcă.' }, 400);
   let { nume, prenume, telefon, email, adresa, oras, judet, obs, items } = body;
   if (!nume || !telefon || !adresa || !Array.isArray(items) || !items.length) return json({ ok: false, error: 'Date incomplete.' }, 400);
   if (items.length > 200) return json({ ok: false, error: 'Prea multe produse în comandă.' }, 400);
@@ -1330,6 +1353,9 @@ async function orderCreate(request, env) {
 async function quoteCreate(request, env) {
   let form;
   try { form = await request.formData(); } catch { return json({ ok: false, error: 'Date invalide.' }, 400); }
+  if (!rateOk(request, 'quote', 8, 60000)) return json({ ok: false, error: RL_MSG }, 429);
+  // Honeypot: dacă e completat, prefacem succes fără să salvăm/notificăm (silent drop).
+  if (honeypotHit(form.get('company_url'))) return json({ ok: true, ref: '' });
   const g = (k, n) => clip((form.get(k) || '').toString().trim(), n);
   const nume = g('nume', 120), telefon = g('telefon', 40), email = g('email', 160),
     tip = g('tip', 80), suprafata = g('suprafata', 40), mesaj = g('mesaj', 3000);
