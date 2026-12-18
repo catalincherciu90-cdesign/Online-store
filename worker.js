@@ -1675,7 +1675,14 @@ const ZONE_JUDETE = {
   'prahova': { name: 'Prahova', prep: 'în', cities: ['Ploiești', 'Câmpina', 'Băicoi', 'Mizil', 'Vălenii de Munte', 'Sinaia', 'Bușteni', 'Boldești-Scăeni', 'Breaza', 'Comarnic'] },
   'dambovita': { name: 'Dâmbovița', prep: 'în', cities: ['Târgoviște', 'Moreni', 'Găești', 'Pucioasa', 'Titu', 'Fieni', 'Răcari'] },
 };
-function zoneHeaderFooter() {
+function zoneHeaderFooter(c) {
+  c = c || {};
+  // Coloana de contact din date reale (setări), nu placeholder. Fără date false la indexare.
+  const cp = [];
+  if (c.phone) cp.push(`<p>📞 <span data-site="phone">${esc(c.phone)}</span></p>`);
+  if (c.email) cp.push(`<p>✉️ <span data-site="email">${esc(c.email)}</span></p>`);
+  if (c.address) cp.push(`<p>📍 <span data-site="address">${esc(c.address)}</span></p>`);
+  const contactCol = cp.length ? cp.join('') : '<p>Scrie-ne prin <a href="contact.html">formularul de contact</a>.</p>';
   return {
     header: `<header class="site-header"><div class="container header-inner">
       <a href="index.html" class="logo">Expo<b>Tigla</b></a>
@@ -1690,7 +1697,7 @@ function zoneHeaderFooter() {
       <div class="footer-col"><div class="logo">Expo<b>Tigla</b></div><p>Sisteme complete de acoperiș pentru case și clădiri industriale. Calitate de la producător, cu garanție și livrare națională.</p></div>
       <div class="footer-col"><h4>Produse</h4><a href="produse.html?cat=tigla-metalica">Țiglă metalică</a><a href="produse.html?cat=tabla-faltuita">Tablă fălțuită</a><a href="produse.html?cat=panouri-sandwich">Panouri sandwich</a><a href="produse.html?cat=sistem-pluvial">Sistem pluvial</a><a href="produse.html?cat=accesorii">Accesorii</a></div>
       <div class="footer-col"><h4>Companie</h4><a href="despre.html">Despre noi</a><a href="servicii.html">Montaj &amp; consultanță</a><a href="blog.html">Ghidul acoperișului</a><a href="contact.html">Contact</a></div>
-      <div class="footer-col"><h4>Contact</h4><p>📞 <span data-site="phone">0740 000 000</span></p><p>✉️ <span data-site="email">comenzi@acoperispro.ro</span></p><p>📍 <span data-site="address">București</span></p></div>
+      <div class="footer-col"><h4>Contact</h4>${contactCol}</div>
       </div><div class="footer-bottom">© <span class="js-year">2026</span> ExpoTigla. Toate drepturile rezervate. Prețurile includ TVA.</div></div></footer>`,
   };
 }
@@ -1717,7 +1724,7 @@ async function renderZonePage(env, url, slug) {
     { '@type': 'ListItem', position: 2, name: 'Zone deservite', item: origin + '/acoperis-' + slug },
     { '@type': 'ListItem', position: 3, name: name },
   ] };
-  const hf = zoneHeaderFooter();
+  const hf = zoneHeaderFooter(s);
   const html = `<!DOCTYPE html><html lang="ro"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${esc(title)}</title>
@@ -1828,10 +1835,20 @@ export default {
     const isAdmin = url.pathname === '/admin' || url.pathname.startsWith('/admin');
     const seoHead = isAdmin ? '' : buildSeoHead(await getSeoData(env), url);
     const head = buildHeadCode(t) + seoHead, body = buildBodyCode(t);
-    if (!head && !body) return res;
+    // Completează datele de contact din setări DIRECT în HTML (server-side), ca Google să
+    // vadă valorile reale — nu placeholder-ul vechi — chiar înainte să ruleze JS-ul.
+    const contact = isAdmin ? null : await getContact(env);
+    const fillContact = !!(contact && (contact.phone || contact.email || contact.address));
+    if (!head && !body && !fillContact) return res;
     let rw = new HTMLRewriter();
     if (head) rw = rw.on('head', { element(el) { el.append(head, { html: true }); } });
     if (body) rw = rw.on('body', { element(el) { el.prepend(body, { html: true }); } });
+    if (fillContact) {
+      if (contact.phone) rw = rw.on('[data-site="phone"]', { element(el) { el.setInnerContent(contact.phone); } });
+      if (contact.email) rw = rw.on('[data-site="email"]', { element(el) { el.setInnerContent(contact.email); } });
+      // Adresă: valoarea reală dacă există, altfel golim placeholder-ul (fără adresă falsă).
+      rw = rw.on('[data-site="address"]', { element(el) { el.setInnerContent(contact.address || ''); } });
+    }
     return rw.transform(res);
   },
 };
