@@ -4,3 +4,11 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), microphone=(), camera=()
   Content-Security-Policy: default-src 'self'; img-src 'self' data: https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://www.facebook.com https://*.facebook.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://connect.facebook.net https://*.facebook.com; font-src 'self' data: https://fonts.gstatic.com; frame-src https://www.googletagmanager.com https://*.facebook.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+
+# Cache pentru fișiere statice (CSS/JS/fonturi) — 1 zi: vizite repetate rapide,
+# fără riscul ca o actualizare să rămână „blocată" mai mult de 24h.
+/assets/*
+  Cache-Control: public, max-age=86400
+# Imaginile din repo se schimbă rar → cache mai lung (7 zile).
+/assets/img/*
+  Cache-Control: public, max-age=604800

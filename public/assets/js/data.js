@@ -520,19 +520,19 @@ function loadCategories() {
 function loadCatalog() {
   if (CATALOG_READY) return CATALOG_READY;
   CATALOG_READY = (async () => {
-    await loadCategories();
-    await loadOptions();
+    // Pornim cele 3 cereri în PARALEL (categorii, opțiuni și produse sunt independente),
+    // în loc de secvențial — economisește ~2 dus-întors pe conexiunile mobile.
+    const productsP = fetch('/api/products', { headers: { Accept: 'application/json' } })
+      .then(r => (r.ok ? r.json() : null)).catch(() => null);
+    await Promise.all([loadCategories(), loadOptions()]);
     try {
-      const res = await fetch('/api/products', { headers: { Accept: 'application/json' } });
-      if (res.ok) {
-        const list = await res.json();
-        if (Array.isArray(list) && list.length) {
-          // păstrează ilustrațiile SVG (nu vin din DB): din catalogul static sau default
-          const staticSvg = {};
-          PRODUCTS.forEach(p => { staticSvg[p.id] = p.svg; });
-          list.forEach(p => { if (!p.svg) p.svg = staticSvg[p.id] || defaultProductSvg(p); });
-          PRODUCTS = list;
-        }
+      const list = await productsP;
+      if (Array.isArray(list) && list.length) {
+        // păstrează ilustrațiile SVG (nu vin din DB): din catalogul static sau default
+        const staticSvg = {};
+        PRODUCTS.forEach(p => { staticSvg[p.id] = p.svg; });
+        list.forEach(p => { if (!p.svg) p.svg = staticSvg[p.id] || defaultProductSvg(p); });
+        PRODUCTS = list;
       }
     } catch (e) { /* fără API / offline → rămâne catalogul static */ }
     // Catalogul e disponibil → reîmprospătează totalul din butonul de coș
