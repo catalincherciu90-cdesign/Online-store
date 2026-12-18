@@ -99,7 +99,7 @@
 
   <section class="expert-section"><div class="container expert-grid"><div><p class="eyebrow light">EXPERTIZĂ ÎN TEREN</p><h2>ExpoTigla te ajută să alegi.<br/>ComStore duce proiectul până la capăt.</h2><p>Produsele pot fi completate cu măsurători, transport și montaj prin ComStore Acoperișuri, în zonele deservite.</p><a class="button light-button" href="#configurator">Vreau sistem complet</a></div><div class="expert-list"><div><b>01</b><span><strong>Un singur punct de contact</strong>Nu mai coordonezi separat furnizorul și montatorul.</span></div><div><b>02</b><span><strong>Materiale compatibile</strong>Componentele sunt calculate ca sistem, nu ca listă izolată.</span></div><div><b>03</b><span><strong>Ofertă explicată</strong>Înțelegi ce cumperi, ce este opțional și ce urmează.</span></div></div></div></section>
 
-  <section class="section project-section" id="proiecte"><div class="container"><div id="proiecte-list"><div class="project-card"><div class="project-visual"><img src="assets/img/sistem/exemplu-casa.webp" alt="Exemplu de proiect — casă cu acoperiș din tablă fălțuită antracit" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div class="badge">PROIECT COMPLET</div></div><div class="project-copy"><p class="eyebrow">EXEMPLU DE PREZENTARE</p><h2>Renovare completă · 168 m²</h2><ul><li>Țiglă metalică finisaj mat</li><li>Membrană, accesorii și ventilație</li><li>Sistem pluvial complet</li><li>Transport și montaj coordonat</li></ul><a href="#configurator" class="text-link">Vreau o soluție similară →</a></div></div></div></div></section>
+  <section class="section project-section" id="proiecte" style="display:none"><div class="container"><div class="section-head"><div><p class="eyebrow">LUCRĂRI</p><h2>Proiecte realizate</h2></div></div><div id="proiecte-list"></div></div></section>
 
   <section class="section faq-section" id="faq"><div class="container"><div class="section-head"><div><p class="eyebrow">ÎNTREBĂRI FRECVENTE</p><h2>Înainte să începi</h2></div></div><div class="faq-list"><details open><summary>Oferta este exactă sau orientativă?<span>+</span></summary><p>Prima estimare este orientativă. Oferta finală se confirmă după verificarea dimensiunilor, accesoriilor și condițiilor proiectului.</p></details><details><summary>Pot cere doar materialele?<span>+</span></summary><p>Da. Poți selecta doar materialele sau poți adăuga consultanță, măsurători, transport și montaj.</p></details><details><summary>Cine asigură măsurătorile și montajul?<span>+</span></summary><p>Serviciile din teren sunt realizate prin echipa ComStore Acoperișuri, în zonele în care acestea sunt disponibile.</p></details><details><summary>Pot compara mai multe mărci?<span>+</span></summary><p>Da. Consultantul poate construi variante comparabile în funcție de buget, finisaj, garanție și disponibilitate.</p></details></div></div></section>
 
@@ -262,6 +262,27 @@
       card.querySelectorAll('.pj-thumbs img').forEach(function(im){im.style.borderColor='transparent';}); t.style.borderColor='var(--gold)';
     });
   }).catch(function(){});
+})();
+
+// Galeria „Proiecte realizate" — se populează din /api/projects.
+// Dacă nu există proiecte active, secțiunea rămâne ascunsă (nu apare pe site).
+(function () {
+  var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  fetch('/api/projects', { headers: { Accept: 'application/json' } })
+    .then(function (r) { return r.ok ? r.json() : []; })
+    .then(function (list) {
+      if (!Array.isArray(list) || !list.length) return; // fără proiecte → secțiunea rămâne ascunsă
+      var box = document.getElementById('proiecte-list'); if (!box) return;
+      box.innerHTML = list.map(function (p) {
+        var img = (p.images && p.images[0]) ? p.images[0] : '';
+        var visual = '<div class="project-visual">' + (img ? '<img src="' + esc(img) + '" alt="Proiect ' + esc(p.title) + '" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' : '') + '<div class="badge">PROIECT REALIZAT</div></div>';
+        var head = esc(p.title) + (p.surface ? ' · ' + esc(p.surface) : '');
+        var copy = '<div class="project-copy"><p class="eyebrow">' + esc(p.location || 'PROIECT') + '</p><h2>' + head + '</h2>' + (p.descr ? '<p>' + esc(p.descr) + '</p>' : '') + '<a href="#configurator" class="text-link">Vreau o soluție similară →</a></div>';
+        return '<article class="project-card">' + visual + copy + '</article>';
+      }).join('');
+      var sec = document.getElementById('proiecte'); if (sec) sec.style.display = '';
+    })
+    .catch(function () { /* fără API → secțiunea rămâne ascunsă */ });
 })();
 </script>
 </body>
