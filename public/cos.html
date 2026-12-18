@@ -234,7 +234,17 @@
         </div>`;
     }
 
-    function goCheckout() { checkoutMode = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    function goCheckout() {
+      // Tracking: begin_checkout (GA4) / InitiateCheckout (Meta)
+      try {
+        const its = Cart.items(); const sub = Cart.subtotal();
+        if (window.etTrack) window.etTrack(
+          { name: 'begin_checkout', params: { currency: 'RON', value: sub, items: its.map(it => { const p = getProduct(it.id); return { item_id: it.id, item_name: p ? p.name : it.id, quantity: it.qty, price: Cart.unitPrice(it) }; }) } },
+          { name: 'InitiateCheckout', params: { currency: 'RON', value: sub, num_items: its.reduce((s, it) => s + it.qty, 0), content_type: 'product', content_ids: its.map(it => it.id) } }
+        );
+      } catch (e) {}
+      checkoutMode = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
 
     async function placeOrder(e) {
       e.preventDefault();

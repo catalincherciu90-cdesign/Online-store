@@ -38,6 +38,16 @@ const Cart = (() => {
     if (found) found.qty += qty;
     else items.push({ id, qty, opts });
     write(items);
+    // Tracking: add_to_cart (GA4) / AddToCart (Meta) — gardat prin window.etTrack
+    try {
+      const prod = (typeof getProduct === 'function') ? getProduct(id) : null;
+      const unit = unitPrice({ id, opts });
+      const val = +(unit * qty).toFixed(2);
+      if (window.etTrack) window.etTrack(
+        { name: 'add_to_cart', params: { currency: 'RON', value: val, items: [{ item_id: id, item_name: prod ? prod.name : id, price: unit, quantity: qty }] } },
+        { name: 'AddToCart', params: { currency: 'RON', value: val, content_type: 'product', content_ids: [id], contents: [{ id: id, quantity: qty }] } }
+      );
+    } catch (e) { /* tracking best-effort */ }
   }
   function setQty(key, qty) {
     const items = read();

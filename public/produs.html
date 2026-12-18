@@ -107,6 +107,13 @@
     } else {
       document.title = `${p.name}${p.producator ? ' ' + p.producator : ''} — ${categoryName(p.cat)} | ExpoTigla`;
       setMetaDesc(`${p.name}${p.producator ? ' de la ' + p.producator : ''} — ${p.desc || categoryName(p.cat) + ' de calitate'}. Preț de la ${formatPrice(priceMin(p))}/${p.unit}, livrare și montaj. Cere ofertă la ExpoTigla.`);
+      // Tracking: view_item (GA4) / ViewContent (Meta)
+      try {
+        if (window.etTrack) window.etTrack(
+          { name: 'view_item', params: { currency: 'RON', value: priceMin(p), items: [{ item_id: p.id, item_name: p.name, item_category: categoryName(p.cat), price: priceMin(p) }] } },
+          { name: 'ViewContent', params: { currency: 'RON', value: priceMin(p), content_type: 'product', content_ids: [p.id], content_name: p.name } }
+        );
+      } catch (e) {}
       const specsRows = Object.entries(p.specs).map(([k,v]) =>
         `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
 

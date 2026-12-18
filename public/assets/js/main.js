@@ -103,6 +103,13 @@ function injectAnpc() {
   bottom.insertBefore(wrap, bottom.firstChild);
 }
 
+/* Tracking conversie — trimite același eveniment la GA4 (gtag) și Meta Pixel (fbq).
+   Gardă dublă: gtag există mereu (Consent Mode), fbq doar după acceptarea cookie-urilor. */
+window.etTrack = function (ga, fb) {
+  try { if (window.gtag && ga) gtag('event', ga.name, ga.params || {}); } catch (e) {}
+  try { if (window.fbq && fb) fbq('track', fb.name, fb.params || {}); } catch (e) {}
+};
+
 /* Căutare produse — buton în antet + overlay cu sugestii live (pe toate paginile) */
 const escBasic = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const searchNorm = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -136,7 +143,7 @@ function injectSearch() {
   input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(runSearch, 140); });
   input.addEventListener('keydown', e => {
     if (e.key === 'Escape') closeSearch();
-    else if (e.key === 'Enter') { const q = input.value.trim(); if (q) location.href = 'produse.html?q=' + encodeURIComponent(q); }
+    else if (e.key === 'Enter') { const q = input.value.trim(); if (q) { try { if (window.etTrack) etTrack({ name: 'search', params: { search_term: q } }, { name: 'Search', params: { search_string: q } }); } catch (e) {} location.href = 'produse.html?q=' + encodeURIComponent(q); } }
   });
 }
 function openSearch() {

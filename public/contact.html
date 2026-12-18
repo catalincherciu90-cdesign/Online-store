@@ -230,6 +230,13 @@
         const res = await fetch('/api/quote', { method: 'POST', body: fd });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
+          // Tracking: generate_lead (GA4) / Lead (Meta) — conversia principală
+          try {
+            if (window.etTrack) window.etTrack(
+              { name: 'generate_lead', params: { currency: 'RON', value: 0 } },
+              { name: 'Lead', params: {} }
+            );
+          } catch (e) {}
           setStatus('✓ Mulțumim! Cererea ta' + (data.ref ? ' (' + data.ref + ')' : '') + ' a fost trimisă. Te contactăm în maxim 24 de ore.', 'ok');
           form.reset(); clearFile();
         } else {
